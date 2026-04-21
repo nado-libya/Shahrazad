@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مطعم شهرزاد - الطلب المتكامل</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&family=Amiri:wght@700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
+    <style>
+        body { font-family: 'Cairo', sans-serif; }
+        .brand-font { font-family: 'Amiri', serif; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .map-placeholder { background-color: #e5e7eb; position: relative; overflow: hidden; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const CATEGORIES = ["الكل", "سندوتشات سريعة", "المعجنات", "الوجبات", "البوكسات"];
+        const RESTAURANT_PHONE = "966500000000"; // ضع رقم واتساب المطعم هنا
+
+        const App = () => {
+            const [view, setView] = useState(() => new URLSearchParams(window.location.search).get('page') || 'home');
+            const [menu, setMenu] = useState(() => {
+                const saved = localStorage.getItem('shahrazad_db');
+                return saved ? JSON.parse(saved) : [];
+            });
+            const [cart, setCart] = useState([]);
+            const [adminLogged, setAdminLogged] = useState(false);
+
+            useEffect(() => {
+                localStorage.setItem('shahrazad_db', JSON.stringify(menu));
+            }, [menu]);
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [view, cart, menu]);
+
+            const navigate = (page) => {
+                const url = new URL(window.location);
+                page === 'home' ? url.searchParams.delete('page') : url.searchParams.set('page', page);
+                window.history.pushState({}, '', url);
+                setView(page);
+            };
+
+            // --- مكون معرض الصور في الكرت ---
+            const ImageSlider = ({ images }) => {
+                const [idx, setIdx] = useState(0);
+                if (!images || images.length === 0) return <div class="w-full h-full bg-gray-200 flex items-center justify-center"><i data-lucide="image"></i></div>;
+                return (
+                    <div class="relative w-full h-full group">
+                        <img src={images[idx]} class="w-full h-full object-cover transition-all" />
+                        {images.length > 1 && (
+                            <div class="absolute inset-0 flex items-center justify-between px-2 opacity-0 group-hover:opacity-100 transition">
+                                <button onClick={(e) => {e.stopPropagation(); setIdx(prev => (prev > 0 ? prev - 1 : images.length - 1))}} class="bg-white/50 p-1 rounded-full"><i data-lucide="chevron-right"></i></button>
+                                <button onClick={(e) => {e.stopPropagation(); setIdx(prev => (prev < images.length - 1 ? prev + 1 : 0))}} class="bg-white/50 p-1 rounded-full"><i data-lucide="chevron-left"></i></button>
+                            </div>
+                        )}
+                        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
+                            {images.map((_, i) => <div key={i} class={`w-1.5 h-1.5 rounded-full ${i === idx ? 'bg-amber-600' : 'bg-white/50'}`}></div>)}
+                        </div>
+                    </div>
+                );
+            };
+
+            // --- واجهة العميل الرئيسية ---
+            const Home = () => (
+                <div class="max-w-6xl mx-auto p-4">
+                    <div class="relative h-[400px] rounded-3xl overflow-hidden mb-12 shadow-2xl">
+                        <img src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200" class="w-full h-full object-cover brightness-50" />
+                        <div class="absolute inset-0 flex flex-col items-center justify-center text-white text-center p-4">
+                            <h2 class="brand-font text-6xl mb-4">مطعم شهرزاد</h2>
+                            <p class="text-xl mb-8">نأخذك في رحلة إلى عالم المذاق الأصيل</p>
+                            <button onClick={() => navigate('menu')} class="bg-amber-600 px-8 py-3 rounded-full font-bold text-lg hover:bg-amber-700">اطلب الآن</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-20">
+                        {CATEGORIES.filter(c => c !== "الكل").map(cat => (
+                            <div key={cat} onClick={() => navigate('menu')} class="cursor-pointer group relative h-48 rounded-2xl overflow-hidden">
+                                <div class="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition z-10"></div>
+                                <img src={`https://images.unsplash.com/photo-1514362545857-3bc16c4c7d1b?w=400&q=80`} class="w-full h-full object-cover group-hover:scale-110 transition duration-500" />
+                                <span class="absolute z-20 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white font-bold text-2xl">{cat}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+
+            const Menu = () => {
+                const [activeCat, setActiveCat] = useState("الكل");
+                const filtered = activeCat === "الكل" ? menu : menu.filter(m => m.category === activeCat);
+
+                return (
+                    <div class="max-w-6xl mx-auto p-4">
+                        <div class="flex gap-2 overflow-x-auto py-6 no-scrollbar">
+                            {CATEGORIES.map(c => (
+                                <button key={c} onClick={() => setActiveCat(c)} class={`px-6 py-2 rounded-full border border-amber-800 font-bold transition-all ${activeCat === c ? 'bg-amber-800 text-white' : 'text-amber-800 hover:bg-amber-50'}`}>
+                                    {c}
+                                </button>
+                            ))}
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                            {filtered.map(item => (
+                                <div key={item.id} class="bg-white rounded-3xl overflow-hidden shadow-md border border-gray-100 flex flex-col">
+                                    <div class="h-64 relative">
+                                        <ImageSlider images={item.images} />
+                                    </div>
+                                    <div class="p-6 flex-1 flex flex-col">
+                                        <div class="flex justify-between items-start mb-2">
+                                            <h3 class="font-bold text-xl">{item.name}</h3>
+                                            <span class="text-amber-700 font-bold">{item.price} ر.س</span>
+                                        </div>
+                                        <p class="text-gray-500 text-sm mb-6 flex-1">{item.description}</p>
+                                        <button onClick={() => setCart([...cart, item])} class="w-full bg-amber-800 text-white py-3 rounded-xl font-bold hover:bg-amber-900 active:scale-95 transition">
+                                            إضافة للسلة
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            const Cart = () => {
+                const [orderType, setOrderType] = useState("delivery"); // delivery, reservation
+                const [location, setLocation] = useState(null);
+                const [loadingLoc, setLoadingLoc] = useState(false);
+
+                const total = cart.reduce((s, i) => s + i.price, 0);
+
+                const getGeoLocation = () => {
+                    setLoadingLoc(true);
+                    if (navigator.geolocation) {
+                        navigator.geolocation.getCurrentPosition((pos) => {
+                            setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+                            setLoadingLoc(false);
+                        }, () => {
+                            alert("يرجى تفعيل صلاحية الوصول للموقع");
+                            setLoadingLoc(false);
+                        });
+                    }
+                };
+
+                const sendToWhatsapp = () => {
+                    const items = cart.map(i => `- ${i.name} (${i.price} ر.س)`).join('%0A');
+                    const locLink = location ? `https://www.google.com/maps?q=${location.lat},${location.lng}` : "لم يتم تحديد موقع";
+                    const text = `*طلب جديد من مطعم شهرزاد*%0A------------------%0A*نوع الطلب:* ${orderType === 'delivery' ? 'توصيل للمنزل' : 'حجز طاولة'}%0A%0A*الأصناف:*%0A${items}%0A%0A*الإجمالي:* ${total} ر.س%0A%0A*الموقع الجغرافي:*%0A${locLink}`;
+                    window.open(`https://wa.me/${RESTAURANT_PHONE}?text=${text}`, '_blank');
+                };
+
+                return (
+                    <div class="max-w-2xl mx-auto p-4">
+                        <h2 class="text-3xl font-bold mb-8">ملخص الطلب</h2>
+                        {cart.length === 0 ? (
+                            <div class="text-center p-12 bg-white rounded-3xl border border-dashed">السلة فارغة</div>
+                        ) : (
+                            <div class="space-y-6">
+                                <div class="bg-white rounded-2xl border p-4">
+                                    {cart.map((item, idx) => (
+                                        <div key={idx} class="flex justify-between items-center py-3 border-b last:border-0">
+                                            <span>{item.name}</span>
+                                            <div class="flex items-center gap-4">
+                                                <span class="font-bold">{item.price} ر.س</span>
+                                                <button onClick={() => setCart(cart.filter((_, i) => i !== idx))} class="text-red-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div class="bg-white rounded-2xl border p-6">
+                                    <h3 class="font-bold mb-4">خيارات الطلب</h3>
+                                    <div class="flex gap-4 mb-6">
+                                        <button onClick={() => setOrderType('delivery')} class={`flex-1 py-3 rounded-xl font-bold border transition ${orderType === 'delivery' ? 'bg-amber-800 text-white border-amber-800' : 'text-gray-500 border-gray-200'}`}>توصيل للمكان</button>
+                                        <button onClick={() => setOrderType('reservation')} class={`flex-1 py-3 rounded-xl font-bold border transition ${orderType === 'reservation' ? 'bg-amber-800 text-white border-amber-800' : 'text-gray-500 border-gray-200'}`}>حجز طاولة</button>
+                                    </div>
+
+                                    {orderType === 'delivery' && (
+                                        <div class="mb-6">
+                                            <label class="block text-sm font-bold mb-2">تحديد موقعك على الخريطة</label>
+                                            <div class="map-placeholder h-40 rounded-xl flex flex-col items-center justify-center p-4 text-center border-2 border-dashed border-amber-200">
+                                                {location ? (
+                                                    <div class="text-green-600 font-bold flex flex-col items-center">
+                                                        <i data-lucide="map-pin" class="mb-2"></i>
+                                                        تم تحديد موقعك بنجاح!
+                                                    </div>
+                                                ) : (
+                                                    <button onClick={getGeoLocation} disabled={loadingLoc} class="bg-white px-6 py-2 rounded-lg shadow-sm font-bold flex items-center gap-2 text-amber-800">
+                                                        <i data-lucide="locate" class="w-4 h-4"></i>
+                                                        {loadingLoc ? "جاري التحديد..." : "اضغط لتحديد موقعي الآن"}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div class="flex justify-between text-2xl font-bold border-t pt-4">
+                                        <span>الإجمالي:</span>
+                                        <span class="text-amber-800">{total} ر.س</span>
+                                    </div>
+                                    <button onClick={sendToWhatsapp} class="w-full bg-green-600 text-white py-4 rounded-2xl font-bold mt-6 flex items-center justify-center gap-2 hover:bg-green-700">
+                                        <i data-lucide="message-circle"></i>
+                                        إرسال الطلب عبر الواتساب
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const Admin = () => {
+                const [pass, setPass] = useState("");
+                const [editItem, setEditItem] = useState(null);
+                const [images, setImages] = useState([]);
+
+                const handleLogin = (e) => {
+                    e.preventDefault();
+                    if (pass === "admin123") setAdminLogged(true);
+                    else alert("خطأ");
+                };
+
+                const handleImages = (e) => {
+                    const files = Array.from(e.target.files);
+                    files.forEach(file => {
+                        const reader = new FileReader();
+                        reader.onloadend = () => setImages(prev => [...prev, reader.result]);
+                        reader.readAsDataURL(file);
+                    });
+                };
+
+                const save = (e) => {
+                    e.preventDefault();
+                    const fd = new FormData(e.target);
+                    const item = {
+                        id: editItem?.id || Date.now(),
+                        name: fd.get('name'),
+                        price: Number(fd.get('price')),
+                        category: fd.get('category'),
+                        description: fd.get('description'),
+                        images: images.length > 0 ? images : (editItem ? editItem.images : [])
+                    };
+                    if (editItem) setMenu(menu.map(m => m.id === editItem.id ? item : m));
+                    else setMenu([...menu, item]);
+                    
+                    setEditItem(null);
+                    setImages([]);
+                    e.target.reset();
+                };
+
+                if (!adminLogged) return (
+                    <div class="max-w-md mx-auto p-12 mt-20 bg-white rounded-3xl shadow-xl">
+                        <h2 class="text-center font-bold text-2xl mb-6">دخول الإدارة</h2>
+                        <input type="password" onChange={e => setPass(e.target.value)} class="w-full p-4 border rounded-xl mb-4 text-center" placeholder="كلمة المرور" />
+                        <button onClick={handleLogin} class="w-full bg-amber-800 text-white py-4 rounded-xl font-bold">دخول</button>
+                    </div>
+                );
+
+                return (
+                    <div class="max-w-6xl mx-auto p-4 grid md:grid-cols-3 gap-8">
+                        <div class="bg-white p-6 rounded-2xl border h-fit sticky top-24">
+                            <h3 class="font-bold mb-4">{editItem ? "تعديل صنف" : "إضافة صنف"}</h3>
+                            <form onSubmit={save} class="space-y-4">
+                                <input name="name" defaultValue={editItem?.name} placeholder="الاسم" class="w-full p-3 border rounded-lg" required />
+                                <div class="flex gap-2">
+                                    <input name="price" defaultValue={editItem?.price} type="number" placeholder="السعر" class="w-full p-3 border rounded-lg" required />
+                                    <select name="category" defaultValue={editItem?.category} class="w-full p-3 border rounded-lg">
+                                        {CATEGORIES.filter(c => c !== "الكل").map(c => <option key={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                                <textarea name="description" defaultValue={editItem?.description} placeholder="الوصف / المكونات" class="w-full p-3 border rounded-lg h-24"></textarea>
+                                
+                                <div class="border-2 border-dashed p-4 rounded-xl text-center">
+                                    <input type="file" multiple onChange={handleImages} class="hidden" id="imgs" />
+                                    <label htmlFor="imgs" class="cursor-pointer flex flex-col items-center text-amber-700">
+                                        <i data-lucide="images" class="mb-2"></i>
+                                        إضافة صور من الاستديو
+                                    </label>
+                                    <div class="flex gap-2 mt-4 flex-wrap">
+                                        {(images.length > 0 ? images : editItem?.images || []).map((img, i) => (
+                                            <img key={i} src={img} class="w-12 h-12 rounded object-cover" />
+                                        ))}
+                                    </div>
+                                </div>
+                                <button class="w-full bg-amber-800 text-white py-3 rounded-xl font-bold">حفظ</button>
+                                {editItem && <button type="button" onClick={() => {setEditItem(null); setImages([])}} class="w-full text-gray-400">إلغاء</button>}
+                            </form>
+                        </div>
+                        <div class="md:col-span-2 space-y-4">
+                            {menu.map(item => (
+                                <div key={item.id} class="bg-white p-4 rounded-2xl border flex items-center gap-4">
+                                    <img src={item.images?.[0]} class="w-16 h-16 rounded-xl object-cover" />
+                                    <div class="flex-1 font-bold">{item.name}</div>
+                                    <div class="flex gap-2">
+                                        <button onClick={() => {setEditItem(item); setImages([])}} class="p-2 bg-blue-50 text-blue-600 rounded-lg"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                                        <button onClick={() => setMenu(menu.filter(m => m.id !== item.id))} class="p-2 bg-red-50 text-red-600 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div class="pb-20">
+                    <nav class="glass sticky top-0 z-[100] border-b p-4 shadow-sm">
+                        <div class="max-w-6xl mx-auto flex justify-between items-center">
+                            <h1 onClick={() => navigate('home')} class="brand-font text-3xl font-bold text-amber-900 cursor-pointer">شهرزاد</h1>
+                            <div class="flex items-center gap-6">
+                                <button onClick={() => navigate('menu')} class="font-bold text-amber-900 hidden md:block">القائمة</button>
+                                <button onClick={() => navigate('cart')} class="relative p-2 bg-amber-100 rounded-full text-amber-900">
+                                    <i data-lucide="shopping-cart"></i>
+                                    {cart.length > 0 && <span class="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] w-5 h-5 rounded-full flex items-center justify-center font-bold">{cart.length}</span>}
+                                </button>
+                                <button onClick={() => navigate('admin')} class="text-gray-300 hover:text-amber-800"><i data-lucide="settings"></i></button>
+                            </div>
+                        </div>
+                    </nav>
+
+                    {view === 'home' && <Home />}
+                    {view === 'menu' && <Menu />}
+                    {view === 'cart' && <Cart />}
+                    {view === 'admin' && <Admin />}
+                    
+                    <footer class="bg-gray-900 text-white py-12 px-4 mt-20 text-center">
+                        <p class="brand-font text-4xl mb-6">شهرزاد</p>
+                        <p class="text-gray-400 mb-8 max-w-md mx-auto">نحن فخورون بتقديم أفضل جودة ومذاق لعملائنا في كل وقت.</p>
+                        <div class="flex justify-center gap-4 text-amber-600">
+                            <i data-lucide="instagram"></i>
+                            <i data-lucide="phone"></i>
+                            <i data-lucide="map-pin"></i>
+                        </div>
+                    </footer>
+
+                    {/* Mobile Menu */}
+                    <div class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t flex justify-around p-4 shadow-2xl z-[100]">
+                        <button onClick={() => navigate('home')} class="flex flex-col items-center gap-1"><i data-lucide="home"></i><span class="text-[10px]">الرئيسية</span></button>
+                        <button onClick={() => navigate('menu')} class="flex flex-col items-center gap-1"><i data-lucide="utensils"></i><span class="text-[10px]">القائمة</span></button>
+                        <button onClick={() => navigate('cart')} class="flex flex-col items-center gap-1 relative"><i data-lucide="shopping-bag"></i><span class="text-[10px]">السلة</span>{cart.length > 0 && <span class="absolute -top-1 right-1 bg-red-500 text-white text-[8px] w-4 h-4 rounded-full flex items-center justify-center font-bold">{cart.length}</span>}</button>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
